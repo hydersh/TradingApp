@@ -1,0 +1,126 @@
+{% extends "trading/base.html" %}
+{% load trading_extras %}
+{% block title %}Stock selection{% endblock %}
+{% block content %}
+
+<section class="page-head">
+  <div>
+    <h1>Stock selection</h1>
+    <p class="muted">
+      {% if method.key == "fixed" %}
+        Using the fixed list of {{ selection.size }} stocks from <code>settings.py</code>.
+      {% else %}
+        {{ selection.size }} stocks chosen from a pool of {{ selection.pool_size }}
+        ({{ selection.eligible }} eligible) · max {{ max_per_sector }} per sector · re-scored daily
+      {% endif %}
+    </p>
+  </div>
+  <div class="breadth">
+    <div><span>{{ selection.size }}</span> selected</div>
+    {% if selection.backfilled %}<div><span>{{ selection.backfilled }}</span> backfilled</div>{% endif %}
+    <div><span>{{ selection.sectors|length }}</span> sectors</div>
+  </div>
+</section>
+
+<section class="panel">
+  {% for group, methods in universe_groups %}
+    <div class="method-group">
+      <h3>{{ group }}</h3>
+      <div class="tabs flat">
+        {% for m in methods %}
+          <a class="tab {% if m.key == method.key %}active{% endif %}" href="?universe={{ m.key }}">{{ m.name }}</a>
+        {% endfor %}
+      </div>
+    </div>
+  {% endfor %}
+  <div class="panel-head">
+    <h2>{{ method.name }}</h2>
+    <p class="muted small">{{ method.description }}</p>
+  </div>
+  {% if selection.sectors %}
+  <div class="sector-bar">
+    {% for sector, count in selection.sectors.items %}
+      <span class="sector-chip">{{ sector }} <strong>{{ count }}</strong></span>
+    {% endfor %}
+  </div>
+  {% endif %}
+  <p class="small"><a href="{% url 'trading:dashboard' %}">View these stocks on the dashboard →</a></p>
+</section>
+
+{% if method.key == "fixed" %}
+<section class="panel">
+  <h2>Fixed list</h2>
+  <p>{% for s in selection.symbols %}<a class="sym" href="{% url 'trading:stock' s %}">{{ s }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+</section>
+{% else %}
+
+<section class="panel">
+  <h2>Selected stocks</h2>
+  <div class="table-wrap">
+  <table class="data">
+    <thead>
+      <tr>
+        <th>#</th><th class="left">Stock</th><th class="left">Sector</th><th class="ranked">{{ method.score_label }}</th>
+        <th>Price</th><th>12-1M mom.</th><th>6M vs S&amp;P</th><th>vs 200d</th><th>Vol (3M)</th><th>RSI</th><th>% of 52w high</th><th>$ vol/day</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for r in chosen %}
+      <tr>
+        <td class="muted">{{ r.rank }}</td>
+        <td class="left"><a class="sym" href="{% url 'trading:stock' r.symbol %}">{{ r.symbol }}</a>
+          {% if r.backfill %}<span class="sig sig-flat" title="Didn't pass this method's filter; added to fill the list">backfill</span>{% endif %}
+          <div class="muted small">{{ r.name }}</div></td>
+        <td class="left muted">{{ r.sector }}</td>
+        <td class="ranked strong">{{ r.score|num }}</td>
+        <td>{{ r.price|money }}</td>
+        <td class="{{ r.mom_12_1|tone }}">{{ r.mom_12_1|pct:1 }}</td>
+        <td class="{{ r.rs_6m|tone }}">{{ r.rs_6m|pct:1 }}</td>
+        <td class="{{ r.above_sma200|tone }}">{{ r.above_sma200|pct:1 }}</td>
+        <td>{{ r.vol_3m|num:1 }}%</td>
+        <td>{{ r.rsi|num:0 }}</td>
+        <td>{{ r.near_high|num:1 }}%</td>
+        <td>{{ r.dollar_volume|compact }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section class="split">
+  <div class="panel">
+    <h2>Just missed out</h2>
+    <table class="data">
+      <thead><tr><th>#</th><th class="left">Stock</th><th>{{ method.score_label }}</th><th class="left">Why not</th></tr></thead>
+      <tbody>
+      {% for r in runners_up %}
+        <tr>
+          <td class="muted">{{ r.rank }}</td>
+          <td class="left"><a class="sym" href="{% url 'trading:stock' r.symbol %}">{{ r.symbol }}</a> <span class="muted small">{{ r.sector }}</span></td>
+          <td>{{ r.score|num }}</td>
+          <td class="left muted small">{{ r.excluded_reason }}</td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="4" class="muted">Every candidate was selected.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <div class="panel">
+    <h2>Not eligible</h2>
+    <table class="data">
+      <thead><tr><th class="left">Stock</th><th class="left">Reason</th></tr></thead>
+      <tbody>
+      {% for r in excluded %}
+        <tr><td class="left"><a class="sym" href="{% url 'trading:stock' r.symbol %}">{{ r.symbol }}</a></td><td class="left muted small">{{ r.excluded_reason }}</td></tr>
+      {% empty %}
+        <tr><td colspan="2" class="muted">All candidates passed the price, liquidity and history checks.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endif %}
+<p class="muted small">JSON: <a href="{% url 'trading:api_universe' %}?method={{ method.key }}">/api/universe/?method={{ method.key }}</a></p>
+{% endblock %}

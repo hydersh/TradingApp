@@ -1,0 +1,55 @@
+{% load static %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}StockTrader{% endblock %} · StockTrader</title>
+  <link rel="stylesheet" href="{% static 'trading/style.css' %}">
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="{% url 'trading:dashboard' %}"><span class="logo">▲</span> StockTrader</a>
+  <nav>
+    {% with name=request.resolver_match.url_name %}
+    <a href="{% url 'trading:dashboard' %}" class="{% if name == 'dashboard' %}active{% endif %}">Dashboard</a>
+    <a href="{% url 'trading:universe' %}" class="{% if name == 'universe' %}active{% endif %}">Stock selection</a>
+    <a href="{% url 'trading:scanner' %}" class="{% if name == 'scanner' %}active{% endif %}">Strategy scanner</a>
+    <a href="{% url 'trading:portfolio' %}" class="{% if name == 'portfolio' %}active{% endif %}">Paper portfolio</a>
+    {% endwith %}
+  </nav>
+  <form class="universe-pick" method="get" title="How the {{ universe_size }} tracked stocks are chosen">
+    {% for k, v in carry_params %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+    <label for="universe-select" class="muted small">Stocks:</label>
+    <select id="universe-select" name="universe" onchange="this.form.submit()">
+      {% for group, methods in universe_groups %}
+        <optgroup label="{{ group }}">
+          {% for m in methods %}<option value="{{ m.key }}" {% if m.key == universe_method.key %}selected{% endif %}>{{ m.name }}</option>{% endfor %}
+        </optgroup>
+      {% endfor %}
+    </select>
+    <noscript><button type="submit">Go</button></noscript>
+  </form>
+  <form class="search" action="{% url 'trading:search' %}" method="get">
+    <input name="q" placeholder="Ticker, e.g. AAPL" aria-label="Search ticker" autocomplete="off">
+  </form>
+</header>
+
+{% if data_source == "simulated" %}
+<div class="banner">Showing <strong>simulated</strong> market data. Install <code>yfinance</code> and restart for live Yahoo Finance prices.</div>
+{% endif %}
+
+<main class="container">
+  {% if messages %}
+    <div class="messages">
+      {% for message in messages %}<div class="msg msg-{{ message.tags }}">{{ message }}</div>{% endfor %}
+    </div>
+  {% endif %}
+  {% block content %}{% endblock %}
+</main>
+
+<footer class="footer">
+  For education and paper trading only — not investment advice. Backtests ignore slippage, dividends and taxes.
+</footer>
+{% block scripts %}{% endblock %}
+</body>
+</html>

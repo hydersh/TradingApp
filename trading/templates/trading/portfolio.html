@@ -1,0 +1,83 @@
+{% extends "trading/base.html" %}
+{% load trading_extras %}
+{% block title %}Paper portfolio{% endblock %}
+{% block content %}
+
+<section class="page-head">
+  <div>
+    <h1>Paper portfolio</h1>
+    <p class="muted">Practice trading with virtual money at the latest closing price.</p>
+  </div>
+  <form method="post" action="{% url 'trading:reset_portfolio' %}" onsubmit="return confirm('Delete all trades and reset cash?');">
+    {% csrf_token %}<button class="btn ghost" type="submit">Reset portfolio</button>
+  </form>
+</section>
+
+<section class="cards">
+  <div class="card"><div class="card-label">Total value</div><div class="card-value">{{ summary.total_value|money }}</div>
+    <div class="small {{ summary.total_return_pct|tone }}">{{ summary.total_return_pct|pct }} since start</div></div>
+  <div class="card"><div class="card-label">Cash</div><div class="card-value">{{ summary.cash|money }}</div></div>
+  <div class="card"><div class="card-label">Invested</div><div class="card-value">{{ summary.market_value|money }}</div></div>
+  <div class="card"><div class="card-label">Unrealized P&amp;L</div><div class="card-value {{ summary.unrealized|tone }}">{{ summary.unrealized|money }}</div>
+    <div class="small muted">Realized: <span class="{{ summary.realized|tone }}">{{ summary.realized|money }}</span></div></div>
+</section>
+
+<section class="split">
+  <div class="panel wide">
+    <h2>Holdings</h2>
+    <table class="data">
+      <thead><tr><th class="left">Stock</th><th>Shares</th><th>Avg cost</th><th>Price</th><th>Value</th><th>Weight</th><th>P&amp;L</th></tr></thead>
+      <tbody>
+      {% for h in holdings %}
+        <tr>
+          <td class="left"><a class="sym" href="{% url 'trading:stock' h.symbol %}">{{ h.symbol }}</a><div class="muted small">{{ h.name }}</div></td>
+          <td>{{ h.quantity }}</td>
+          <td>{{ h.avg_cost|money }}</td>
+          <td>{{ h.price|money }}</td>
+          <td>{{ h.value|money }}</td>
+          <td>{{ h.weight|num:1 }}%</td>
+          <td class="{{ h.pnl|tone }}">{{ h.pnl|money }} <span class="small">({{ h.pnl_pct|pct }})</span></td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="7" class="muted">No open positions yet — place an order to get started.</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="panel">
+    <h2>New order</h2>
+    <form method="post" class="trade-form">
+      {% csrf_token %}
+      <label>Symbol <input name="symbol" list="universe" required maxlength="12" placeholder="AAPL"></label>
+      <datalist id="universe">{% for s in universe %}<option value="{{ s }}">{% endfor %}</datalist>
+      <label>Side {{ form.side }}</label>
+      <label>Quantity {{ form.quantity }}</label>
+      <label>Strategy {{ form.strategy }}</label>
+      <button class="btn" type="submit">Place order</button>
+    </form>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>Trade history</h2>
+  <table class="data">
+    <thead><tr><th class="left">Time</th><th>Side</th><th class="left">Stock</th><th>Qty</th><th>Price</th><th>Value</th><th class="left">Strategy</th></tr></thead>
+    <tbody>
+    {% for t in recent_trades %}
+      <tr>
+        <td class="left">{{ t.executed_at|date:"Y-m-d H:i" }}</td>
+        <td><span class="sig {% if t.side == 'BUY' %}sig-buy{% else %}sig-sell{% endif %}">{{ t.side }}</span></td>
+        <td class="left"><a class="sym" href="{% url 'trading:stock' t.symbol %}">{{ t.symbol }}</a></td>
+        <td>{{ t.quantity }}</td>
+        <td>{{ t.price|money }}</td>
+        <td>{{ t.value|money }}</td>
+        <td class="left muted">{{ t.strategy|default:"Manual" }}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="7" class="muted">No trades yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

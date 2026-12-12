@@ -1,0 +1,4 @@
+Django>=5.0,<6.0
+pandas>=2.0
+numpy>=1.26
+yfinance>=0.2.40  # optional: remove for an offline, simulated-data demo

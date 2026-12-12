@@ -1,0 +1,85 @@
+{% extends "trading/base.html" %}
+{% load trading_extras %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+
+<section class="page-head">
+  <div>
+    <h1>Market dashboard</h1>
+    <p class="muted">{{ summary.count }} stocks chosen by <a href="{% url 'trading:universe' %}">{{ selection.method.name }}</a>{% if summary.as_of %} · last close {{ summary.as_of|date:"M j, Y" }}{% endif %}</p>
+  </div>
+  <div class="breadth">
+    <div><span class="up">{{ summary.advancers }}</span> advancing</div>
+    <div><span class="down">{{ summary.decliners }}</span> declining</div>
+    <div><span class="{{ summary.avg_change|tone }}">{{ summary.avg_change|pct }}</span> avg move</div>
+    <div><span>{{ summary.uptrends }}</span> in uptrends</div>
+  </div>
+</section>
+
+<section class="cards">
+  {% for title, r, metric in highlights %}
+  <a class="card highlight" href="{% url 'trading:stock' r.symbol %}">
+    <div class="card-label">{{ title }}</div>
+    <div class="card-symbol">{{ r.symbol }} <span class="muted small">{{ r.name }}</span></div>
+    <div class="card-value {{ r|get_item:metric|tone }}">{{ r|metric_value:metric }}</div>
+    <svg class="spark" viewBox="0 0 100 28" preserveAspectRatio="none"><polyline points="{{ r.sparkline }}" class="{{ r.change_21d|tone }}"/></svg>
+  </a>
+  {% endfor %}
+</section>
+
+<section class="panel">
+  <div class="tabs" role="tablist">
+    {% for key, label in rankings %}
+      <a href="?rank={{ key }}" class="tab {% if key == ranking %}active{% endif %}">{{ label }}</a>
+    {% endfor %}
+  </div>
+  <div class="panel-head">
+    <h2>Top 10 · {{ ranking_label }}</h2>
+    <p class="muted small">{{ ranking_help }}</p>
+  </div>
+
+  <div class="table-wrap">
+  <table class="data">
+    <thead>
+      <tr>
+        <th>#</th><th class="left">Stock</th><th>Price</th>
+        <th class="ranked">{{ ranking_label }}</th>
+        <th>1D</th><th>5D</th><th>1M</th><th>RSI</th><th class="left">Trend</th><th>30D</th>
+        <th class="left">Strategy signals</th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for r in top %}
+      <tr>
+        <td class="muted">{{ forloop.counter }}</td>
+        <td class="left"><a class="sym" href="{% url 'trading:stock' r.symbol %}">{{ r.symbol }}</a><div class="muted small">{{ r.name }}</div></td>
+        <td>{{ r.price|money }}</td>
+        <td class="ranked strong">{{ r|metric_value:ranking_metric }}</td>
+        <td class="{{ r.change_1d|tone }}">{{ r.change_1d|pct }}</td>
+        <td class="{{ r.change_5d|tone }}">{{ r.change_5d|pct }}</td>
+        <td class="{{ r.change_21d|tone }}">{{ r.change_21d|pct }}</td>
+        <td class="{% if r.rsi < 30 %}up{% elif r.rsi > 70 %}down{% endif %}">{{ r.rsi|num:0 }}</td>
+        <td class="left"><span class="trend {{ r.trend|slugify }}">{{ r.trend }}</span></td>
+        <td><svg class="spark sm" viewBox="0 0 100 28" preserveAspectRatio="none"><polyline points="{{ r.sparkline }}" class="{{ r.change_21d|tone }}"/></svg></td>
+        <td class="left signals">
+          {% for key, cls in strategies.items %}
+            {% with s=r.signals|get_item:key %}
+            <span class="sig {{ s|signal_class }}" title="{{ cls.name }}: {{ s }}">{{ cls.short }}</span>
+            {% endwith %}
+          {% endfor %}
+          <span class="muted small">{{ r.bullish_count }}/5</span>
+        </td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="11" class="muted">No data available.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  <p class="legend muted small">
+    Signals: <span class="sig sig-buy">BUY</span> fired today · <span class="sig sig-long">LONG</span> holding ·
+    <span class="sig sig-sell">SELL</span> exit today · <span class="sig sig-flat">FLAT</span> out.
+    Hover a badge for the strategy name. JSON: <a href="{% url 'trading:api_top' %}?rank={{ ranking }}">/api/top/?rank={{ ranking }}</a>
+  </p>
+</section>
+{% endblock %}

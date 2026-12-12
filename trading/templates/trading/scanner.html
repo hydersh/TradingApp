@@ -1,0 +1,73 @@
+{% extends "trading/base.html" %}
+{% load trading_extras %}
+{% block title %}Strategy scanner{% endblock %}
+{% block content %}
+
+<section class="page-head">
+  <div>
+    <h1>Strategy scanner</h1>
+    <p class="muted">Backtests one strategy across the {{ stats.count }} stocks chosen by <a href="{% url 'trading:universe' %}">{{ selection.method.name }}</a>, over ~2 years of daily data.</p>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="tabs">
+    {% for key, cls in strategies.items %}
+      <a class="tab {% if key == strategy_key %}active{% endif %}" href="?strategy={{ key }}">{{ cls.name }}</a>
+    {% endfor %}
+  </div>
+  <div class="panel-head">
+    <h2>{{ strategy.name }}</h2>
+    <p class="muted small">{{ strategy.description }}</p>
+  </div>
+  <div class="cards">
+    <div class="card"><div class="card-label">Avg strategy return</div><div class="card-value {{ stats.avg_return|tone }}">{{ stats.avg_return|pct:1 }}</div></div>
+    <div class="card"><div class="card-label">Avg buy &amp; hold</div><div class="card-value {{ stats.avg_buy_hold|tone }}">{{ stats.avg_buy_hold|pct:1 }}</div></div>
+    <div class="card"><div class="card-label">Beat buy &amp; hold</div><div class="card-value">{{ stats.beat_pct|num:0 }}%</div></div>
+    <div class="card"><div class="card-label">Currently long</div><div class="card-value">{{ stats.long_now }} / {{ stats.count }}</div></div>
+  </div>
+</section>
+
+<section class="split">
+  <div class="panel wide">
+    <h2>Top 10 stocks for this strategy</h2>
+    <div class="table-wrap">
+    <table class="data">
+      <thead><tr><th>#</th><th class="left">Stock</th><th>Price</th><th>Signal</th><th>Return</th><th>Buy &amp; hold</th><th>Sharpe</th><th>Max DD</th><th>Win rate</th><th>Trades</th></tr></thead>
+      <tbody>
+      {% for row in rows %}{% with r=row.result %}
+        <tr>
+          <td class="muted">{{ forloop.counter }}</td>
+          <td class="left"><a class="sym" href="{% url 'trading:stock' row.symbol %}?strategy={{ strategy_key }}">{{ row.symbol }}</a><div class="muted small">{{ row.name }}</div></td>
+          <td>{{ row.price|money }}</td>
+          <td><span class="sig {{ r.signal|signal_class }}">{{ r.signal }}</span></td>
+          <td class="strong {{ r.total_return|tone }}">{{ r.total_return|pct:1 }}</td>
+          <td class="{{ r.buy_hold_return|tone }}">{{ r.buy_hold_return|pct:1 }}</td>
+          <td>{{ r.sharpe|num }}</td>
+          <td class="down">{{ r.max_drawdown|num:1 }}%</td>
+          <td>{% if r.win_rate is not None %}{{ r.win_rate|num:0 }}%{% else %}—{% endif %}</td>
+          <td>{{ r.num_trades }}</td>
+        </tr>
+      {% endwith %}{% endfor %}
+      </tbody>
+    </table>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Fresh signals today</h2>
+    <p class="muted small">Stocks where this strategy changed position on the latest bar.</p>
+    <ul class="signal-list">
+    {% for row in fresh_signals %}
+      <li>
+        <a class="sym" href="{% url 'trading:stock' row.symbol %}?strategy={{ strategy_key }}">{{ row.symbol }}</a>
+        <span class="sig {{ row.result.signal|signal_class }}">{{ row.result.signal }}</span>
+        <span class="muted">{{ row.price|money }}</span>
+      </li>
+    {% empty %}
+      <li class="muted">No new signals today.</li>
+    {% endfor %}
+    </ul>
+  </div>
+</section>
+{% endblock %}

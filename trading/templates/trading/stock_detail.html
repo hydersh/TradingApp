@@ -1,0 +1,170 @@
+{% extends "trading/base.html" %}
+{% load trading_extras %}
+{% block title %}{{ m.symbol }}{% endblock %}
+{% block content %}
+
+<section class="page-head">
+  <div>
+    <h1>{{ m.symbol }} <span class="muted thin">{{ m.name }}</span></h1>
+    <div class="quote">
+      <span class="price">{{ m.price|money }}</span>
+      <span class="{{ m.change_1d|tone }}">{{ m.change_abs_1d|num }} ({{ m.change_1d|pct }})</span>
+      <span class="trend {{ m.trend|slugify }}">{{ m.trend }}</span>
+    </div>
+    <p class="muted small">Close of {{ m.last_date|date:"M j, Y" }} · {{ m.source }} data</p>
+  </div>
+  <div class="stats-grid">
+    <div><label>1 week</label><span class="{{ m.change_5d|tone }}">{{ m.change_5d|pct }}</span></div>
+    <div><label>1 month</label><span class="{{ m.change_21d|tone }}">{{ m.change_21d|pct }}</span></div>
+    <div><label>3 months</label><span class="{{ m.change_63d|tone }}">{{ m.change_63d|pct }}</span></div>
+    <div><label>1 year</label><span class="{{ m.change_252d|tone }}">{{ m.change_252d|pct }}</span></div>
+    <div><label>RSI (14)</label><span>{{ m.rsi|num:1 }}</span></div>
+    <div><label>Volatility</label><span>{{ m.volatility|num:1 }}%</span></div>
+    <div><label>52w range</label><span>{{ m.low_52w|num }} – {{ m.high_52w|num }}</span></div>
+    <div><label>Volume</label><span>{{ m.volume|compact }} ({{ m.volume_ratio|num }}×)</span></div>
+  </div>
+</section>
+
+<section class="panel">
+  <div class="tabs">
+    {% for key, cls in strategies.items %}
+      <a class="tab {% if key == strategy.key %}active{% endif %}" href="?strategy={{ key }}">{{ cls.name }}</a>
+    {% endfor %}
+  </div>
+  <div class="panel-head">
+    <h2>{{ strategy.name }}</h2>
+    <p class="muted small">{{ strategy.description }}
+      Parameters: {% for k, v in strategy.params.items %}{{ k }}={{ v }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
+  </div>
+  <div class="chart-box tall"><canvas id="priceChart"></canvas></div>
+  <div class="split">
+    <div>
+      <h3>Equity curve · $10,000 start</h3>
+      <div class="chart-box"><canvas id="equityChart"></canvas></div>
+    </div>
+    <div>
+      <h3>Backtest results</h3>
+      <div class="stats-grid two">
+        <div><label>Current signal</label><span class="sig {{ selected.signal|signal_class }}">{{ selected.signal }}</span> <span class="muted small">{{ selected.days_in_state }}d</span></div>
+        <div><label>Strategy return</label><span class="{{ selected.total_return|tone }}">{{ selected.total_return|pct:1 }}</span></div>
+        <div><label>Buy &amp; hold</label><span class="{{ selected.buy_hold_return|tone }}">{{ selected.buy_hold_return|pct:1 }}</span></div>
+        <div><label>CAGR</label><span>{{ selected.cagr|pct:1 }}</span></div>
+        <div><label>Sharpe ratio</label><span>{{ selected.sharpe|num }}</span></div>
+        <div><label>Max drawdown</label><span class="down">{{ selected.max_drawdown|num:1 }}%</span></div>
+        <div><label>Trades</label><span>{{ selected.num_trades }}</span></div>
+        <div><label>Win rate</label><span>{% if selected.win_rate is not None %}{{ selected.win_rate|num:0 }}%{% else %}—{% endif %}</span></div>
+        <div><label>Time in market</label><span>{{ selected.exposure|num:0 }}%</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="split">
+  <div class="panel">
+    <h2>All strategies on {{ m.symbol }}</h2>
+    <table class="data">
+      <thead><tr><th class="left">Strategy</th><th>Signal</th><th>Return</th><th>vs B&amp;H</th><th>Sharpe</th><th>Max DD</th><th>Trades</th></tr></thead>
+      <tbody>
+      {% for r in results %}
+        <tr class="{% if r.strategy_key == strategy.key %}selected{% endif %}">
+          <td class="left"><a href="?strategy={{ r.strategy_key }}">{{ r.strategy_name }}</a></td>
+          <td><span class="sig {{ r.signal|signal_class }}">{{ r.signal }}</span></td>
+          <td class="{{ r.total_return|tone }}">{{ r.total_return|pct:1 }}</td>
+          <td>{% if r.beat_market %}<span class="up">beats</span>{% else %}<span class="down">lags</span>{% endif %}</td>
+          <td>{{ r.sharpe|num }}</td>
+          <td class="down">{{ r.max_drawdown|num:1 }}%</td>
+          <td>{{ r.num_trades }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="panel">
+    <h2>Paper trade {{ m.symbol }}</h2>
+    <p class="muted small">You hold <strong>{{ held }}</strong> share{{ held|pluralize }} · cash {{ cash|money }}</p>
+    <form method="post" action="{% url 'trading:portfolio' %}" class="trade-form">
+      {% csrf_token %}
+      <input type="hidden" name="symbol" value="{{ m.symbol }}">
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <label>Side {{ form.side }}</label>
+      <label>Quantity {{ form.quantity }}</label>
+      <label>Strategy {{ form.strategy }}</label>
+      <button type="submit" class="btn">Place order at {{ m.price|money }}</button>
+    </form>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>Recent {{ strategy.name }} trades</h2>
+  <table class="data">
+    <thead><tr><th class="left">Entry</th><th>Entry price</th><th class="left">Exit</th><th>Exit price</th><th>Days</th><th>Return</th></tr></thead>
+    <tbody>
+    {% for t in trades %}
+      <tr>
+        <td class="left">{{ t.entry_date|date:"Y-m-d" }}</td>
+        <td>{{ t.entry_price|money }}</td>
+        <td class="left">{% if t.open %}<span class="sig sig-long">open</span>{% else %}{{ t.exit_date|date:"Y-m-d" }}{% endif %}</td>
+        <td>{{ t.exit_price|money }}</td>
+        <td>{{ t.bars }}</td>
+        <td class="{{ t.return_pct|tone }}">{{ t.return_pct|pct }}</td>
+      </tr>
+    {% empty %}
+      <tr><td colspan="6" class="muted">No trades in the backtest period.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+
+{{ chart|json_script:"chart-data" }}
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+(function () {
+  const d = JSON.parse(document.getElementById("chart-data").textContent);
+  if (typeof Chart === "undefined") return;
+  const css = getComputedStyle(document.documentElement);
+  const c = (v) => css.getPropertyValue(v).trim();
+  Chart.defaults.color = c("--muted");
+  Chart.defaults.borderColor = c("--grid");
+  Chart.defaults.font.family = c("--font");
+
+  const idx = Object.fromEntries(d.dates.map((x, i) => [x, i]));
+  const markers = (pts) => { const a = new Array(d.dates.length).fill(null); pts.forEach(p => a[idx[p.x]] = p.y); return a; };
+  const palette = [c("--accent"), c("--accent-2"), c("--accent-3")];
+
+  const datasets = [{
+    label: "Close", data: d.close, borderColor: c("--text"), borderWidth: 1.5,
+    pointRadius: 0, tension: 0.1, order: 3,
+  }];
+  Object.entries(d.overlays).forEach(([name, values], i) => datasets.push({
+    label: name, data: values, borderColor: palette[i % palette.length], borderWidth: 1.2,
+    borderDash: name.toLowerCase().includes("band") && !name.startsWith("Middle") ? [4, 3] : [],
+    pointRadius: 0, tension: 0.1, order: 2,
+  }));
+  datasets.push({ label: "Buy", data: markers(d.buys), showLine: false, pointStyle: "triangle",
+    pointRadius: 7, backgroundColor: c("--up"), borderColor: c("--up"), order: 0 });
+  datasets.push({ label: "Sell", data: markers(d.sells), showLine: false, pointStyle: "triangle", rotation: 180,
+    pointRadius: 7, backgroundColor: c("--down"), borderColor: c("--down"), order: 0 });
+
+  const common = {
+    responsive: true, maintainAspectRatio: false, animation: false, spanGaps: true,
+    interaction: { mode: "index", intersect: false },
+    scales: { x: { ticks: { maxTicksLimit: 10, maxRotation: 0 } }, y: { position: "right" } },
+    plugins: { legend: { labels: { boxWidth: 12, usePointStyle: true } } },
+  };
+  new Chart(document.getElementById("priceChart"), { type: "line", data: { labels: d.dates, datasets }, options: common });
+
+  new Chart(document.getElementById("equityChart"), {
+    type: "line",
+    data: { labels: d.dates, datasets: [
+      { label: d.strategy_name, data: d.equity, borderColor: c("--accent"), borderWidth: 1.8, pointRadius: 0 },
+      { label: "Buy & hold", data: d.buy_hold, borderColor: c("--muted"), borderWidth: 1.2, borderDash: [4, 3], pointRadius: 0 },
+    ]},
+    options: common,
+  });
+})();
+</script>
+{% endblock %}
